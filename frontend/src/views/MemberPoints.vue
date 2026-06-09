@@ -58,13 +58,22 @@ import { ref, onMounted, reactive, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api from '../api/axios';
 import { ElMessage } from 'element-plus';
+import { useMemberStore } from '../stores/member';
 
 const route = useRoute();
 const router = useRouter();
+const memberStore = useMemberStore();
 const formRef = ref(null);
 const loading = ref(false);
 const submitting = ref(false);
 const members = ref([]);
+
+const LEVEL_LABEL = {
+  NORMAL: '普通会员',
+  SILVER: '白银会员',
+  GOLD: '黄金会员',
+  PLATINUM: '铂金会员',
+};
 
 const form = reactive({
   memberId: null,
@@ -99,8 +108,26 @@ const handleSubmit = async () => {
       }
       submitting.value = true;
       try {
-        await api.post(`/members/${form.memberId}/points`, { points: form.points });
-        ElMessage.success('积分更新成功');
+        const data = await api.post(`/members/${form.memberId}/points`, { points: form.points });
+        // 同步 store 中的会员数据，保证列表 Tag 即时更新
+        const idx = memberStore.members.findIndex((m) => m.id === form.memberId);
+        if (idx !== -1) {
+          memberStore.members[idx] = {
+            ...memberStore.members[idx],
+            points: data.points,
+            level: data.level,
+            updatedAt: data.updatedAt,
+          };
+        }
+        const prevLabel = LEVEL_LABEL[data.previousLevel] || data.previousLevel;
+        const nextLabel = LEVEL_LABEL[data.level] || data.level;
+        if (data.levelChange === 'UP') {
+          ElMessage.success(`积分更新成功，等级已升级：${prevLabel} → ${nextLabel}`);
+        } else if (data.levelChange === 'DOWN') {
+          ElMessage.warning(`积分更新成功，等级已降级：${prevLabel} → ${nextLabel}`);
+        } else {
+          ElMessage.success(`积分更新成功，当前等级保持为 ${nextLabel}`);
+        }
         router.push('/members');
       } finally {
         submitting.value = false;

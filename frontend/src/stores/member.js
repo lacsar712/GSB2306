@@ -46,6 +46,20 @@ export const useMemberStore = defineStore('member', {
       await api.delete(`/members/${id}`);
       await this.fetchMembers();
       await this.fetchStats();
+    },
+    async adjustPoints(id, points) {
+      const data = await api.post(`/members/${id}/points`, { points });
+      // 即时同步本地列表中对应会员的积分与等级
+      const idx = this.members.findIndex((m) => m.id === id);
+      if (idx !== -1) {
+        this.members[idx] = {
+          ...this.members[idx],
+          points: data.points,
+          level: data.level,
+          updatedAt: data.updatedAt,
+        };
+      }
+      return data;
     }
   }
 });
