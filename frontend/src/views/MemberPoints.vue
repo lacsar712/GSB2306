@@ -54,13 +54,15 @@
 </template>
 
 <script setup>
-import { ref, onMounted, reactive, watch } from 'vue';
+import { ref, onMounted, reactive } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api from '../api/axios';
 import { ElMessage } from 'element-plus';
+import { useMemberStore } from '../stores/member';
 
 const route = useRoute();
 const router = useRouter();
+const memberStore = useMemberStore();
 const formRef = ref(null);
 const loading = ref(false);
 const submitting = ref(false);
@@ -89,6 +91,15 @@ const fetchMembers = async () => {
   }
 };
 
+const LEVEL_LABELS = {
+  NORMAL: '普通会员',
+  SILVER: '白银会员',
+  GOLD: '黄金会员',
+  PLATINUM: '铂金会员',
+};
+
+const LEVEL_ORDER = { NORMAL: 0, SILVER: 1, GOLD: 2, PLATINUM: 3 };
+
 const handleSubmit = async () => {
   if (!formRef.value) return;
   await formRef.value.validate(async (valid) => {
@@ -99,8 +110,16 @@ const handleSubmit = async () => {
       }
       submitting.value = true;
       try {
-        await api.post(`/members/${form.memberId}/points`, { points: form.points });
-        ElMessage.success('积分更新成功');
+        const result = await memberStore.updatePoints(form.memberId, form.points);
+        if (result.levelChanged) {
+          const isUpgrade = LEVEL_ORDER[result.currentLevel] > LEVEL_ORDER[result.previousLevel];
+          const direction = isUpgrade ? '升级' : '降级';
+          ElMessage.success(
+            `积分更新成功，会员等级${direction}：${LEVEL_LABELS[result.previousLevel]} → ${LEVEL_LABELS[result.currentLevel]}`
+          );
+        } else {
+          ElMessage.success('积分更新成功');
+        }
         router.push('/members');
       } finally {
         submitting.value = false;

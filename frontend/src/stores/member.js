@@ -46,6 +46,12 @@ export const useMemberStore = defineStore('member', {
       await api.delete(`/members/${id}`);
       await this.fetchMembers();
       await this.fetchStats();
+    },
+    async updatePoints(id, points) {
+      const data = await api.post(`/members/${id}/points`, { points });
+      await this.fetchMembers();
+      await this.fetchStats();
+      return data;
     }
   }
 });
