@@ -54,7 +54,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, reactive, watch } from 'vue';
+import { ref, onMounted, reactive } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api from '../api/axios';
 import { ElMessage } from 'element-plus';
@@ -89,6 +89,11 @@ const fetchMembers = async () => {
   }
 };
 
+const getLevelLabel = (level) => {
+  const map = { NORMAL: '普通会员', SILVER: '白银会员', GOLD: '黄金会员', PLATINUM: '铂金会员' };
+  return map[level] || level;
+};
+
 const handleSubmit = async () => {
   if (!formRef.value) return;
   await formRef.value.validate(async (valid) => {
@@ -99,8 +104,15 @@ const handleSubmit = async () => {
       }
       submitting.value = true;
       try {
-        await api.post(`/members/${form.memberId}/points`, { points: form.points });
-        ElMessage.success('积分更新成功');
+        const result = await api.post(`/members/${form.memberId}/points`, { points: form.points });
+        const { oldLevel, newLevel, levelChange } = result;
+        if (levelChange === 'up') {
+          ElMessage.success(`积分更新成功！恭喜升级为${getLevelLabel(newLevel)}`);
+        } else if (levelChange === 'down') {
+          ElMessage.warning(`积分更新成功！等级已调整为${getLevelLabel(newLevel)}`);
+        } else {
+          ElMessage.success(`积分更新成功！当前等级：${getLevelLabel(newLevel)}`);
+        }
         router.push('/members');
       } finally {
         submitting.value = false;
