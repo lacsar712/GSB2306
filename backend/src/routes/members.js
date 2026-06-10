@@ -4,6 +4,7 @@ const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { authenticate } = require('../middleware/auth');
 const { MemberSchema, PointsUpdateSchema } = require('../validations/schemas');
+const { calculateLevel, compareLevel, getLevelLabel } = require('../utils/memberLevel');
 const { z } = require('zod');
 
 // Get all members
@@ -91,16 +92,42 @@ router.post('/:id/points', authenticate, async (req, res) => {
     const id = parseInt(req.params.id);
     const { points } = PointsUpdateSchema.parse(req.body);
     
-    const member = await prisma.member.update({
-      where: { id },
-      data: {
-        points: {
-          increment: points
-        }
-      }
+    const existingMember = await prisma.member.findUnique({
+      where: { id }
     });
     
-    res.json(member);
+    if (!existingMember) {
+      return res.status(404).json({ error: 'Member not found' });
+    }
+    
+    const oldLevel = existingMember.level;
+    const newPoints = existingMember.points + points;
+    const newLevel = calculateLevel(newPoints);
+    const levelChange = compareLevel(oldLevel, newLevel);
+    
+    const updateData = {
+      points: {
+        increment: points
+      }
+    };
+    
+    if (levelChange !== 'none') {
+      updateData.level = newLevel;
+    }
+    
+    const member = await prisma.member.update({
+      where: { id },
+      data: updateData
+    });
+    
+    res.json({
+      ...member,
+      levelChange,
+      oldLevel,
+      newLevel,
+      oldLevelLabel: getLevelLabel(oldLevel),
+      newLevelLabel: getLevelLabel(newLevel)
+    });
   } catch (error) {
     if (error instanceof z.ZodError) {
       return res.status(400).json({ error: error.errors });

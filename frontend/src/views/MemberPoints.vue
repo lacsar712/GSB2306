@@ -58,9 +58,11 @@ import { ref, onMounted, reactive, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api from '../api/axios';
 import { ElMessage } from 'element-plus';
+import { useMemberStore } from '../stores/member';
 
 const route = useRoute();
 const router = useRouter();
+const memberStore = useMemberStore();
 const formRef = ref(null);
 const loading = ref(false);
 const submitting = ref(false);
@@ -99,9 +101,27 @@ const handleSubmit = async () => {
       }
       submitting.value = true;
       try {
-        await api.post(`/members/${form.memberId}/points`, { points: form.points });
-        ElMessage.success('积分更新成功');
-        router.push('/members');
+        const result = await memberStore.updateMemberPoints(form.memberId, form.points);
+        let message = '积分更新成功';
+        let type = 'success';
+        
+        if (result.levelChange === 'upgrade') {
+          message = `🎉 恭喜！会员等级已从 ${result.oldLevelLabel} 升级为 ${result.newLevelLabel}`;
+          type = 'success';
+        } else if (result.levelChange === 'downgrade') {
+          message = `⚠️ 会员等级已从 ${result.oldLevelLabel} 降级为 ${result.newLevelLabel}`;
+          type = 'warning';
+        }
+        
+        ElMessage({
+          message,
+          type,
+          duration: 3000
+        });
+        
+        setTimeout(() => {
+          router.push('/members');
+        }, 1500);
       } finally {
         submitting.value = false;
       }
